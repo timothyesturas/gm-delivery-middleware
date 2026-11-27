@@ -1,0 +1,14 @@
+
+CREATE TABLE merchants (
+    ref_no VARCHAR(15) PRIMARY KEY,
+    code VARCHAR(50) NOT NULL UNIQUE,
+    name VARCHAR(150) NOT NULL,
+    legal_name VARCHAR(200),
+    description TEXT,
+    email VARCHAR(255),
+    phone VARCHAR(30),
+    website_url VARCHAR(500),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_on TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_on TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

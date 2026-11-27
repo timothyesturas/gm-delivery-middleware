@@ -1,0 +1,8 @@
+
+export enum QuotationStatus {
+  RECEIVED = "RECEIVED",
+  SELECTED = "SELECTED",
+  REJECTED = "REJECTED",
+  EXPIRED = "EXPIRED",
+  FAILED = "FAILED"
+}

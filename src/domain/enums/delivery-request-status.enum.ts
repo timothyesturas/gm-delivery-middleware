@@ -1,0 +1,10 @@
+
+export enum DeliveryRequestStatus {
+  DRAFT = "DRAFT",
+  PENDING = "PENDING",
+  PROCESSING = "PROCESSING",
+  QUOTED = "QUOTED",
+  CONFIRMED = "CONFIRMED",
+  CANCELLED = "CANCELLED",
+  EXPIRED = "EXPIRED"
+}
