@@ -1,5 +1,5 @@
 
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { database } from "../../../config/database.js";
 import { DeliveryQuotationAttempt } from "../../../domain/entities/delivery-quotation-attempt.entity.js";
 import { QuotationAttemptStatus } from "../../../domain/enums/quotation-attempt-status.enum.js";
@@ -9,7 +9,7 @@ interface DeliveryQuotationAttemptRow {
   ref_no: string;
   delivery_request_ref_no: string;
   courier_configuration_ref_no: string;
-  status: QuotationAttemptStatus;
+  current_status: QuotationAttemptStatus;
   requested_on: Date;
   completed_on: Date | null;
   duration_ms: number | null;
@@ -24,7 +24,7 @@ interface DeliveryQuotationAttemptRow {
 export class PostgresDeliveryQuotationAttemptRepository
   implements DeliveryQuotationAttemptRepository
 {
-  constructor(private readonly db: Pool = database) {}
+  constructor(private readonly db: Pool | PoolClient = database) {}
 
   private mapToEntity(
     row: DeliveryQuotationAttemptRow
@@ -33,7 +33,7 @@ export class PostgresDeliveryQuotationAttemptRepository
       refNo: row.ref_no,
       deliveryRequestRefNo: row.delivery_request_ref_no,
       courierConfigurationRefNo: row.courier_configuration_ref_no,
-      currentStatus: row.status,
+      currentStatus: row.current_status,
       requestedOn: row.requested_on,
       completedOn: row.completed_on,
       durationMs: row.duration_ms,
@@ -107,7 +107,7 @@ export class PostgresDeliveryQuotationAttemptRepository
           ref_no,
           delivery_request_ref_no,
           courier_configuration_ref_no,
-          status,
+          current_status,
           requested_on,
           completed_on,
           duration_ms,
@@ -150,7 +150,7 @@ export class PostgresDeliveryQuotationAttemptRepository
         SET
           delivery_request_ref_no = $2,
           courier_configuration_ref_no = $3,
-          status = $4,
+          current_status = $4,
           requested_on = $5,
           completed_on = $6,
           duration_ms = $7,

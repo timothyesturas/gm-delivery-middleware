@@ -1,5 +1,4 @@
-
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { database } from "../../../config/database.js";
 import { DeliveryQuotation } from "../../../domain/entities/delivery-quotation.entity.js";
 import { QuotationStatus } from "../../../domain/enums/quotation-status.enum.js";
@@ -29,7 +28,7 @@ interface DeliveryQuotationRow {
 export class PostgresDeliveryQuotationRepository
   implements DeliveryQuotationRepository
 {
-  constructor(private readonly db: Pool = database) {}
+  constructor(private readonly db: Pool | PoolClient = database) {}
 
   private mapToEntity(row: DeliveryQuotationRow): DeliveryQuotation {
     return {

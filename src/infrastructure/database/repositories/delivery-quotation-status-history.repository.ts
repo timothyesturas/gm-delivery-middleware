@@ -1,5 +1,5 @@
 
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { database } from "../../../config/database.js";
 import { DeliveryQuotationStatusHistory } from "../../../domain/entities/delivery-quotation-status-history.entity.js";
 import { QuotationStatus } from "../../../domain/enums/quotation-status.enum.js";
@@ -19,7 +19,7 @@ interface DeliveryQuotationStatusHistoryRow {
 export class PostgresDeliveryQuotationStatusHistoryRepository
   implements DeliveryQuotationStatusHistoryRepository
 {
-  constructor(private readonly db: Pool = database) {}
+  constructor(private readonly db: Pool | PoolClient = database) {}
 
   private mapToEntity(
     row: DeliveryQuotationStatusHistoryRow

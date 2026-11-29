@@ -8,6 +8,8 @@ export interface CourierProviderRepository {
 
   findAll(): Promise<CourierProvider[]>;
 
+  findAllActive(): Promise<CourierProvider[]>;
+
   create(courierProvider: CourierProvider): Promise<CourierProvider>;
 
   update(courierProvider: CourierProvider): Promise<CourierProvider | null>;

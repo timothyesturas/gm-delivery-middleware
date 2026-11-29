@@ -1,5 +1,4 @@
-
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { database } from "../../../config/database.js";
 import { ShipmentStatusHistory } from "../../../domain/entities/shipment-status-history.entity.js";
 import { ShipmentStatus } from "../../../domain/enums/shipment-status.enum.js";
@@ -19,7 +18,7 @@ interface ShipmentStatusHistoryRow {
 export class PostgresShipmentStatusHistoryRepository
   implements ShipmentStatusHistoryRepository
 {
-  constructor(private readonly db: Pool = database) {}
+  constructor(private readonly db: Pool | PoolClient = database) {}
 
   private mapToEntity(
     row: ShipmentStatusHistoryRow

@@ -54,6 +54,27 @@ export class PostgresDeliveryRequestRepository
     return this.mapToEntity(result.rows[0]);
   }
 
+  async findByRefNoForUpdate(
+    refNo: string
+  ): Promise<DeliveryRequest | null> {
+    const result = await this.db.query<DeliveryRequestRow>(
+      `
+      SELECT *
+      FROM delivery_requests
+      WHERE ref_no = $1
+      LIMIT 1
+      FOR UPDATE
+    `,
+      [refNo]
+    );
+
+    if (result.rows.length === 0) {
+      return null;
+    }
+
+    return this.mapToEntity(result.rows[0]);
+  }
+
   async findByMerchantOrderRefNo(
     merchantRefNo: string,
     merchantOrderRefNo: string

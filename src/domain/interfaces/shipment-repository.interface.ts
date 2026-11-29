@@ -14,6 +14,8 @@ export interface ShipmentRepository {
     externalRefNo: string
   ): Promise<Shipment | null>;
 
+  findByRefNoForUpdate(refNo: string): Promise<Shipment | null>;
+  
   findAllByCurrentStatus(status: string): Promise<Shipment[]>;
 
   create(shipment: Shipment): Promise<Shipment>;

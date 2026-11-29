@@ -15,9 +15,8 @@ interface CourierProviderRow {
 }
 
 export class PostgresCourierProviderRepository
-  implements CourierProviderRepository
-{
-  constructor(private readonly db: Pool = database) {}
+  implements CourierProviderRepository {
+  constructor(private readonly db: Pool = database) { }
 
   private mapToEntity(row: CourierProviderRow): CourierProvider {
     return {
@@ -78,6 +77,19 @@ export class PostgresCourierProviderRepository
         FROM courier_providers
         ORDER BY created_on DESC
       `
+    );
+
+    return result.rows.map((row) => this.mapToEntity(row));
+  }
+
+  async findAllActive(): Promise<CourierProvider[]> {
+    const result = await this.db.query<CourierProviderRow>(
+      `
+      SELECT *
+      FROM courier_providers
+      WHERE is_active = TRUE
+      ORDER BY created_on DESC
+    `
     );
 
     return result.rows.map((row) => this.mapToEntity(row));

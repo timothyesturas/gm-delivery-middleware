@@ -1,5 +1,4 @@
-
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 import { database } from "../../../config/database.js";
 import { Shipment } from "../../../domain/entities/shipment.entity.js";
 import { ShipmentStatus } from "../../../domain/enums/shipment-status.enum.js";
@@ -28,9 +27,8 @@ interface ShipmentRow {
 }
 
 export class PostgresShipmentRepository
-  implements ShipmentRepository
-{
-  constructor(private readonly db: Pool = database) {}
+  implements ShipmentRepository {
+  constructor(private readonly db: Pool | PoolClient = database) { }
 
   private mapToEntity(row: ShipmentRow): Shipment {
     return {
@@ -136,6 +134,18 @@ export class PostgresShipmentRepository
     }
 
     return this.mapToEntity(result.rows[0]);
+  }
+
+  async findByRefNoForUpdate(refNo: string): Promise<Shipment | null> {
+    await this.db.query(
+      `SELECT ref_no
+     FROM shipments
+     WHERE ref_no = $1
+     FOR UPDATE`,
+      [refNo]
+    );
+
+    return this.findByRefNo(refNo);
   }
 
   async findAllByCurrentStatus(

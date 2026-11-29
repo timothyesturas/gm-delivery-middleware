@@ -6,6 +6,8 @@ export interface CourierConfigurationRepository {
 
   findAll(): Promise<CourierConfiguration[]>;
 
+  findAllActive(): Promise<CourierConfiguration[]>;
+
   findAllByCourierProviderRefNo(
     courierProviderRefNo: string
   ): Promise<CourierConfiguration[]>;
