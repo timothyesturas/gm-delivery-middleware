@@ -1,4 +1,3 @@
-
 import { PostgresReferenceNumberGenerator } from "./database/postgres-reference-number-generator.js";
 import { PostgresDeliveryRequestUnitOfWork } from "./database/postgres-delivery-request-unit-of-work.js";
 import { PostgresQuotationResultUnitOfWork } from "./database/postgres-quotation-result-unit-of-work.js";
@@ -164,6 +163,7 @@ const createShipmentUseCase =
   new CreateShipmentUseCase(
     deliveryStopRepository,
     deliveryItemRepository,
+    quotationAttemptRepository,
     courierConfigurationRepository,
     courierProviderRepository,
     courierProviderRegistry,

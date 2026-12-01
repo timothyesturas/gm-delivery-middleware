@@ -9,7 +9,8 @@ export class ShippingShipmentRequestMapper {
     deliveryRequest: DeliveryRequest,
     stops: readonly DeliveryStop[],
     items: readonly DeliveryItem[],
-    quotation: DeliveryQuotation
+    quotation: DeliveryQuotation,
+    providerQuotationData: unknown
   ): ShippingShipmentRequest {
     return {
       deliveryRequestRefNo: deliveryRequest.refNo,
@@ -18,7 +19,7 @@ export class ShippingShipmentRequestMapper {
       serviceName: quotation.serviceName,
       externalServiceCode: quotation.externalServiceCode,
       specialInstructions: deliveryRequest.specialInstructions,
-
+      providerQuotationData,
       stops: [...stops]
         .filter((stop) => stop.isActive)
         .sort((a, b) => a.stopSequence - b.stopSequence)

@@ -33,6 +33,7 @@ export interface ShippingShipmentRequest {
   readonly serviceName: string;
   readonly externalServiceCode: string | null;
   readonly specialInstructions: string | null;
+  readonly providerQuotationData: unknown | null;
   readonly stops: readonly ShippingShipmentStop[];
   readonly items: readonly ShippingShipmentItem[];
 }

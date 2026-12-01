@@ -46,7 +46,7 @@ export class LalamoveCourierProvider implements CourierProvider {
 
     constructor(
         private readonly secretResolver: SecretResolver
-    ) {}
+    ) { }
 
     async getQuotation(
         request: ShippingQuotationRequest,
@@ -238,14 +238,225 @@ export class LalamoveCourierProvider implements CourierProvider {
         };
     }
 
+
     async createShipment(
-        _request: ShippingShipmentRequest,
-        _configuration: CourierConfiguration
+        request: ShippingShipmentRequest,
+        configuration: CourierConfiguration
     ): Promise<ShippingShipmentResult> {
-        throw new Error(
-            "Lalamove shipment booking is not implemented yet."
+        const credentials = await this.getCredentials(configuration);
+
+        const quotationRoot = this.asRecord(
+            request.providerQuotationData
         );
+
+        const quotationData = this.asRecord(quotationRoot?.data);
+        const quotationStops = quotationData?.stops;
+
+        if (
+            typeof quotationData?.quotationId !== "string" ||
+            !Array.isArray(quotationStops) ||
+            quotationStops.length !== request.stops.length
+        ) {
+            throw new Error(
+                "Original Lalamove quotation data is missing or invalid."
+            );
+        }
+
+        const stopIds = quotationStops.map((value) => {
+            const stop = this.asRecord(value);
+
+            if (
+                !stop ||
+                typeof stop.stopId !== "string" ||
+                !stop.stopId.trim()
+            ) {
+                throw new Error(
+                    "Lalamove quotation contains an invalid stop ID."
+                );
+            }
+
+            return stop.stopId;
+        });
+
+        const stops = [...request.stops].sort(
+            (a, b) => a.stopSequence - b.stopSequence
+        );
+
+        if (stops.length < 2) {
+            throw new Error(
+                "Lalamove booking requires at least two delivery stops."
+            );
+        }
+
+        const sender = stops[0];
+
+        if (
+            !sender.contactName?.trim() ||
+            !sender.contactPhone?.trim()
+        ) {
+            throw new Error(
+                "Pickup contact name and phone are required for Lalamove booking."
+            );
+        }
+
+        const recipients = stops.slice(1).map((stop, index) => {
+            if (
+                !stop.contactName?.trim() ||
+                !stop.contactPhone?.trim()
+            ) {
+                throw new Error(
+                    `Contact name and phone are required for drop-off stop ${stop.stopSequence}.`
+                );
+            }
+
+            return {
+                stopId: stopIds[index + 1],
+                name: stop.contactName,
+                phone: stop.contactPhone,
+                ...(stop.specialInstructions?.trim()
+                    ? { remarks: stop.specialInstructions.trim() }
+                    : {})
+            };
+        });
+
+        const body = JSON.stringify({
+            data: {
+                quotationId: quotationData.quotationId,
+                sender: {
+                    stopId: stopIds[0],
+                    name: sender.contactName,
+                    phone: sender.contactPhone
+                },
+                recipients
+            }
+        });
+
+        const path = "/v3/orders";
+        const timestamp = Date.now().toString();
+        const requestId = randomUUID();
+
+        const rawSignature = [
+            timestamp,
+            "POST",
+            path,
+            "",
+            body
+        ].join("\r\n");
+
+        const signature = createHmac(
+            "sha256",
+            credentials.apiSecret
+        )
+            .update(rawSignature, "utf8")
+            .digest("hex");
+
+        const authorization =
+            `hmac ${credentials.apiKey}:${timestamp}:${signature}`;
+
+        const baseUrl = configuration.baseUrl.replace(/\/+$/, "");
+        const controller = new AbortController();
+
+        const timeout = setTimeout(
+            () => controller.abort(),
+            15000
+        );
+
+        let response: Response;
+
+        try {
+            response = await fetch(`${baseUrl}${path}`, {
+                method: "POST",
+                headers: {
+                    Authorization: authorization,
+                    Market: this.market,
+                    "Request-ID": requestId,
+                    "Content-Type": "application/json"
+                },
+                body,
+                signal: controller.signal
+            });
+        } catch (error) {
+            if (
+                error instanceof Error &&
+                error.name === "AbortError"
+            ) {
+                throw new Error(
+                    "Lalamove booking request timed out."
+                );
+            }
+
+            throw new Error(
+                "Unable to connect to the Lalamove booking API."
+            );
+        } finally {
+            clearTimeout(timeout);
+        }
+
+        const responseText = await response.text();
+
+        let rawResponse: unknown;
+
+        try {
+            rawResponse = JSON.parse(responseText);
+        } catch {
+            throw new Error(
+                `Lalamove returned invalid booking JSON (HTTP ${response.status}).`
+            );
+        }
+
+        if (!response.ok) {
+            const errorData = this.asRecord(rawResponse);
+
+            const message =
+                typeof errorData?.message === "string"
+                    ? errorData.message
+                    : "Lalamove shipment booking failed.";
+
+            throw new Error(
+                `Lalamove API error (${response.status}): ${message}`
+            );
+        }
+
+        const responseRoot = this.asRecord(rawResponse);
+        const responseData = this.asRecord(responseRoot?.data);
+        const priceBreakdown = this.asRecord(
+            responseData?.priceBreakdown
+        );
+
+        if (
+            typeof responseData?.orderId !== "string" ||
+            !responseData.orderId.trim() ||
+            typeof priceBreakdown?.total !== "string" ||
+            typeof priceBreakdown.currency !== "string"
+        ) {
+            throw new Error(
+                "Lalamove returned an unexpected booking response."
+            );
+        }
+
+        const bookedAmount = Number(priceBreakdown.total);
+
+        if (
+            !Number.isFinite(bookedAmount) ||
+            bookedAmount < 0
+        ) {
+            throw new Error(
+                "Lalamove returned an invalid booking amount."
+            );
+        }
+
+        return {
+            externalRefNo: responseData.orderId,
+            trackingNo: null,
+            bookedAmount,
+            currencyCode: priceBreakdown.currency,
+            bookedOn: new Date(),
+            estimatedPickupOn: null,
+            estimatedDeliveryOn: null,
+            rawResponse
+        };
     }
+
 
     async trackShipment(
         _request: ShippingTrackingRequest,

@@ -22,17 +22,20 @@ import { ShippingShipmentRequestMapper } from "../mappers/shipping-shipment-requ
 import { CourierConfiguration } from "../../domain/entities/courier-configuration.entity.js";
 import { CourierProvider } from "../../domain/interfaces/courier-provider.interface.js";
 import { ShippingShipmentRequest } from "../../domain/models/shipping-shipment-request.model.js";
+import { DeliveryQuotationAttemptRepository } from "../../domain/interfaces/delivery-quotation-attempt-repository.interface.js";
+import { QuotationAttemptStatus } from "../../domain/enums/quotation-attempt-status.enum.js";
 
 export class CreateShipmentUseCase {
     constructor(
         private readonly deliveryStopRepository: DeliveryStopRepository,
         private readonly deliveryItemRepository: DeliveryItemRepository,
+        private readonly quotationAttemptRepository: DeliveryQuotationAttemptRepository,
         private readonly courierConfigurationRepository: CourierConfigurationRepository,
         private readonly courierProviderRepository: CourierProviderRepository,
         private readonly providerRegistry: CourierProviderRegistry,
         private readonly shipmentBookingUnitOfWork: ShipmentBookingUnitOfWork,
         private readonly referenceNumberGenerator: ReferenceNumberGenerator,
-        private readonly shipmentRequestMapper: ShippingShipmentRequestMapper
+        private readonly shipmentRequestMapper: ShippingShipmentRequestMapper,
     ) { }
 
     async execute(
@@ -248,11 +251,28 @@ export class CreateShipmentUseCase {
                 throw new Error("Delivery request must have active stops and items.");
             }
 
+            const quotationAttempt =
+                await this.quotationAttemptRepository.findByRefNo(
+                    quotation.quotationAttemptRefNo
+                );
+
+            if (
+                !quotationAttempt ||
+                !quotationAttempt.isActive ||
+                quotationAttempt.currentStatus !== QuotationAttemptStatus.SUCCESS ||
+                quotationAttempt.rawResponse === null
+            ) {
+                throw new Error(
+                    "The original courier quotation response is unavailable."
+                );
+            }
+
             shippingRequest = this.shipmentRequestMapper.toModel(
                 deliveryRequest,
                 activeStops,
                 activeItems,
-                quotation
+                quotation,
+                quotationAttempt.rawResponse
             );
         } catch (error) {
             await this.finishBookingFailure(
