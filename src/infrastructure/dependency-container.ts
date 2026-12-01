@@ -52,6 +52,9 @@ import { ProcessCourierWebhookUseCase } from "../application/use-cases/process-c
 import { CourierWebhookController } from "../presentation/http/controllers/courier-webhook.controller.js";
 import { createCourierWebhookRouter } from "../presentation/http/routes/courier-webhook.routes.js";
 
+import { LalamoveCourierProvider } from "./courier-providers/lalamove/lalamove-courier.provider.js";
+
+
 // Infrastructure dependencies
 const referenceNumberGenerator =
   new PostgresReferenceNumberGenerator();
@@ -106,9 +109,13 @@ const secretResolver =
 const mockCourierProvider =
   new MockCourierProvider();
 
+const lalamoveCourierProvider =
+  new LalamoveCourierProvider(secretResolver);
+
 const courierProviderRegistry =
   new InMemoryCourierProviderRegistry([
-    mockCourierProvider
+    mockCourierProvider,
+    lalamoveCourierProvider
   ]);
 
 // Application services

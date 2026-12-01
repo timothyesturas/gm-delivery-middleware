@@ -2,6 +2,7 @@
 import { RequestHandler } from "express";
 
 import { MerchantAuthenticationService } from "../../../application/services/merchant-authentication.service.js";
+import { merchantRateLimiter } from "./rate-limiters.js";
 
 export function createMerchantAuthenticationMiddleware(
   merchantAuthenticationService: MerchantAuthenticationService
@@ -35,7 +36,8 @@ export function createMerchantAuthenticationMiddleware(
 
       res.locals.authenticatedMerchantRefNo = merchantRefNo;
 
-      next();
+      // Apply merchant-specific limits only after authentication.
+      merchantRateLimiter(req, res, next);
     } catch (error) {
       next(error);
     }

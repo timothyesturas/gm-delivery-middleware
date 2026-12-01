@@ -1,15 +1,21 @@
-
 import app from "./app.js";
 import { env } from "./config/env.js";
 import { database, checkDatabaseConnection } from "./config/database.js";
 
-// Start the application
+import { PostgresCourierOperationRepository } from "./infrastructure/database/repositories/courier-operation.repository.js";
+import { CourierOperationRecoveryWorker } from "./infrastructure/workers/courier-operation-recovery.worker.js";
+
 async function startServer(): Promise<void> {
   try {
-    // Verify PostgreSQL connectivity before accepting requests
     await checkDatabaseConnection();
 
-    // Start the HTTP server
+    const courierOperationRecoveryWorker =
+      new CourierOperationRecoveryWorker(
+        new PostgresCourierOperationRepository()
+      );
+
+    courierOperationRecoveryWorker.start();
+
     const server = app.listen(env.APP_PORT, () => {
       console.log(`${env.APP_NAME} is running.`);
       console.log(`Environment: ${env.NODE_ENV}`);
@@ -17,12 +23,22 @@ async function startServer(): Promise<void> {
       console.log(`Health check: http://localhost:${env.APP_PORT}/health`);
     });
 
-    // Handle graceful shutdown
+    let isShuttingDown = false;
+
     const shutdown = async (signal: string): Promise<void> => {
+      if (isShuttingDown) {
+        return;
+      }
+
+      isShuttingDown = true;
+
       console.log(`${signal} received. Shutting down server...`);
+
+      courierOperationRecoveryWorker.stop();
 
       server.close(async () => {
         await database.end();
+
         console.log("HTTP server and database connections closed.");
         process.exit(0);
       });

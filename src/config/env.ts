@@ -5,7 +5,6 @@ import { z } from "zod";
 // Load environment variables from .env
 dotenv.config();
 
-// Define environment variable validation rules
 const envSchema = z.object({
     NODE_ENV: z
         .enum(["development", "production", "test"])
@@ -39,10 +38,57 @@ const envSchema = z.object({
         "debug",
         "trace",
         "silent"
-    ])
+    ]),
+
+    // Number of trusted reverse-proxy hops.
+    TRUST_PROXY_HOPS: z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(5)
+        .default(0),
+
+    // General API IP rate limit.
+    API_RATE_LIMIT_WINDOW_MS: z.coerce
+        .number()
+        .int()
+        .min(1000)
+        .default(900000),
+
+    API_RATE_LIMIT_MAX: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .default(300),
+
+    // Authenticated merchant rate limit.
+    MERCHANT_RATE_LIMIT_WINDOW_MS: z.coerce
+        .number()
+        .int()
+        .min(1000)
+        .default(900000),
+
+    MERCHANT_RATE_LIMIT_MAX: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .default(120),
+
+    // Courier webhook rate limit.
+    WEBHOOK_RATE_LIMIT_WINDOW_MS: z.coerce
+        .number()
+        .int()
+        .min(1000)
+        .default(900000),
+
+    WEBHOOK_RATE_LIMIT_MAX: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .default(600)
 });
 
-// Validate environment variables
+// Validate environment variables.
 const parsedEnv = envSchema.safeParse(process.env);
 
 if (!parsedEnv.success) {
@@ -55,5 +101,4 @@ if (!parsedEnv.success) {
     process.exit(1);
 }
 
-// Export validated environment configuration
 export const env = parsedEnv.data;

@@ -16,8 +16,8 @@ interface MerchantApiClientRow {
   updated_on: Date;
 }
 
-export class PostgresMerchantApiClientRepository
-  implements MerchantApiClientRepository {
+export class PostgresMerchantApiClientRepository implements MerchantApiClientRepository {
+  
   constructor(private readonly db: Pool = database) { }
 
   private mapToEntity(row: MerchantApiClientRow): MerchantApiClient {

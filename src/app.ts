@@ -7,6 +7,11 @@ import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
 
 import {
+  apiIpRateLimiter,
+  webhookRateLimiter
+} from "./presentation/http/middlewares/rate-limiters.js";
+
+import {
   deliveryRequestRouter,
   deliveryQuotationRouter,
   deliveryQuotationSelectionRouter,
@@ -18,10 +23,24 @@ import {
 
 const app = express();
 
-// Global middleware
+// Explicit proxy configuration.
+// Set TRUST_PROXY_HOPS=1 when deployed behind the Cloud Run proxy.
+app.set("trust proxy", env.TRUST_PROXY_HOPS);
+
+// Security headers.
 app.use(helmet());
+
+// CORS.
 app.use(cors());
 
+// HTTP request logging.
+app.use(pinoHttp());
+
+// General IP rate limiting.
+// Applied before parsing request bodies.
+app.use(env.API_PREFIX, apiIpRateLimiter);
+
+// JSON request parsing.
 app.use(
   express.json({
     limit: "1mb",
@@ -33,15 +52,15 @@ app.use(
   })
 );
 
-app.use(pinoHttp());
-
-// Webhooks
+// Webhooks have their own additional IP rate limit.
 app.use(
   `${env.API_PREFIX}/webhooks`,
+  webhookRateLimiter,
   courierWebhookRouter
 );
 
-// API routes
+// Merchant-protected API routes.
+// Merchant rate limiting is applied by authentication middleware.
 app.use(
   `${env.API_PREFIX}/delivery-requests`,
   deliveryRequestRouter
@@ -72,7 +91,7 @@ app.use(
   shipmentCancellationRouter
 );
 
-// Health check
+// Health check remains outside API rate limits.
 app.get("/health", (_req, res) => {
   res.status(200).json({
     success: true,
