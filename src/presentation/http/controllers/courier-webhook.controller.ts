@@ -17,28 +17,35 @@ export class CourierWebhookController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const signature = req.header("x-courier-signature");
+      const rawBody = req.rawBody;
+      const requestBody = rawBody?.toString("utf8").trim();
 
-      if (!signature) {
-        res.status(401).json({
-          success: false,
-          message: "Courier webhook signature is required."
+      // Acknowledge Lalamove's initial webhook validation request.
+      // It sends an empty JSON object without a signature.
+      if (
+        !rawBody ||
+        rawBody.length === 0 ||
+        (requestBody === "{}" && !req.header("x-courier-signature"))
+      ) {
+        res.status(200).json({
+          success: true,
+          message: "Webhook endpoint is reachable."
         });
         return;
       }
 
-      if (!req.rawBody || req.rawBody.length === 0) {
-        res.status(400).json({
-          success: false,
-          message: "Webhook request body is required."
-        });
-        return;
-      }
+      // Other courier providers may send their signature in this header.
+      // Lalamove's signature is included in its JSON payload.
+      const signature = req.header("x-courier-signature") ?? "";
+
+      // Lalamove signs the URL path after the domain.
+      const requestPath = req.originalUrl.split("?")[0];
 
       const result = await this.processCourierWebhookUseCase.execute(
         String(req.params.courierConfigurationRefNo),
         signature,
-        req.rawBody
+        rawBody,
+        requestPath
       );
 
       res.status(200).json({
@@ -49,11 +56,14 @@ export class CourierWebhookController {
     } catch (error) {
       if (
         error instanceof Error &&
-        error.message === "Invalid courier webhook signature."
+        (
+          error.message === "Invalid courier webhook signature." ||
+          error.message === "Courier webhook signature is required."
+        )
       ) {
         res.status(401).json({
           success: false,
-          message: "Invalid courier webhook signature."
+          message: error.message
         });
         return;
       }

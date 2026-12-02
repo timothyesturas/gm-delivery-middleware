@@ -18,6 +18,7 @@ import { ShippingCancellationRequest } from "../../../domain/models/shipping-can
 import { ShippingCancellationResult } from "../../../domain/models/shipping-cancellation-result.model.js";
 
 import { ServiceCategory } from "../../../domain/enums/service-category.enum.js";
+import { ShipmentStatus } from "../../../domain/enums/shipment-status.enum.js";
 
 interface LalamoveCredentials {
     apiKey: string;
@@ -319,6 +320,20 @@ export class LalamoveCourierProvider implements CourierProvider {
             };
         });
 
+
+        console.log(
+            "[LALAMOVE BOOKING PHONE CHECK]",
+            JSON.stringify({
+                sender: {
+                    stopId: stopIds[0],
+                    phone: sender.contactPhone
+                },
+                recipients: recipients.map((recipient) => ({
+                    stopId: recipient.stopId,
+                    phone: recipient.phone
+                }))
+            })
+        );
         const body = JSON.stringify({
             data: {
                 quotationId: quotationData.quotationId,
@@ -327,7 +342,8 @@ export class LalamoveCourierProvider implements CourierProvider {
                     name: sender.contactName,
                     phone: sender.contactPhone
                 },
-                recipients
+                recipients,
+                isPODEnabled: true
             }
         });
 
@@ -404,6 +420,19 @@ export class LalamoveCourierProvider implements CourierProvider {
             );
         }
 
+        // if (!response.ok) {
+        //     const errorData = this.asRecord(rawResponse);
+
+        //     const message =
+        //         typeof errorData?.message === "string"
+        //             ? errorData.message
+        //             : "Lalamove shipment booking failed.";
+
+        //     throw new Error(
+        //         `Lalamove API error (${response.status}): ${message}`
+        //     );
+        // }
+
         if (!response.ok) {
             const errorData = this.asRecord(rawResponse);
 
@@ -412,10 +441,13 @@ export class LalamoveCourierProvider implements CourierProvider {
                     ? errorData.message
                     : "Lalamove shipment booking failed.";
 
+            const details = JSON.stringify(rawResponse);
+
             throw new Error(
-                `Lalamove API error (${response.status}): ${message}`
+                `Lalamove API error (${response.status}): ${message}. Details: ${details}`
             );
         }
+
 
         const responseRoot = this.asRecord(rawResponse);
         const responseData = this.asRecord(responseRoot?.data);
@@ -458,14 +490,158 @@ export class LalamoveCourierProvider implements CourierProvider {
     }
 
 
+
     async trackShipment(
-        _request: ShippingTrackingRequest,
-        _configuration: CourierConfiguration
+        request: ShippingTrackingRequest,
+        configuration: CourierConfiguration
     ): Promise<ShippingTrackingResult> {
-        throw new Error(
-            "Lalamove shipment tracking is not implemented yet."
+        const credentials = await this.getCredentials(configuration);
+
+        if (!request.externalRefNo?.trim()) {
+            throw new Error(
+                "Lalamove order reference number is required for tracking."
+            );
+        }
+
+        const path = `/v3/orders/${encodeURIComponent(
+            request.externalRefNo
+        )}`;
+
+        const timestamp = Date.now().toString();
+        const requestId = randomUUID();
+
+        // GET requests have an empty request body.
+        const rawSignature = [
+            timestamp,
+            "GET",
+            path,
+            "",
+            ""
+        ].join("\r\n");
+
+        const signature = createHmac(
+            "sha256",
+            credentials.apiSecret
+        )
+            .update(rawSignature, "utf8")
+            .digest("hex");
+
+        const authorization =
+            `hmac ${credentials.apiKey}:${timestamp}:${signature}`;
+
+        const baseUrl = configuration.baseUrl.replace(/\/+$/, "");
+
+        const controller = new AbortController();
+
+        const timeout = setTimeout(
+            () => controller.abort(),
+            15000
         );
+
+        let response: Response;
+
+        try {
+            response = await fetch(`${baseUrl}${path}`, {
+                method: "GET",
+                headers: {
+                    Authorization: authorization,
+                    Market: this.market,
+                    "Request-ID": requestId,
+                    Accept: "application/json"
+                },
+                signal: controller.signal
+            });
+        } catch (error) {
+            if (
+                error instanceof Error &&
+                error.name === "AbortError"
+            ) {
+                throw new Error(
+                    "Lalamove tracking request timed out."
+                );
+            }
+
+            throw new Error(
+                "Unable to connect to the Lalamove tracking API."
+            );
+        } finally {
+            clearTimeout(timeout);
+        }
+
+        const responseText = await response.text();
+
+        let rawResponse: unknown;
+
+        try {
+            rawResponse = JSON.parse(responseText);
+        } catch {
+            throw new Error(
+                `Lalamove returned invalid tracking JSON (HTTP ${response.status}).`
+            );
+        }
+
+        if (!response.ok) {
+            const errorData = this.asRecord(rawResponse);
+
+            const message =
+                typeof errorData?.message === "string"
+                    ? errorData.message
+                    : "Lalamove tracking request failed.";
+
+            throw new Error(
+                `Lalamove tracking API error (${response.status}): ${message}`
+            );
+        }
+
+        const responseRoot = this.asRecord(rawResponse);
+        const responseData = this.asRecord(responseRoot?.data);
+
+        if (
+            typeof responseData?.status !== "string"
+        ) {
+            throw new Error(
+                "Lalamove returned an unexpected tracking response."
+            );
+        }
+
+        const statusMapping: Record<string, ShipmentStatus> = {
+            ASSIGNING_DRIVER: ShipmentStatus.BOOKED,
+            ON_GOING: ShipmentStatus.PICKUP_ASSIGNED,
+            PICKED_UP: ShipmentStatus.PICKED_UP,
+            COMPLETED: ShipmentStatus.DELIVERED,
+            CANCELED: ShipmentStatus.CANCELLED,
+            REJECTED: ShipmentStatus.FAILED,
+            EXPIRED: ShipmentStatus.FAILED
+        };
+
+        const currentStatus = statusMapping[responseData.status];
+
+        if (!currentStatus) {
+            throw new Error(
+                `Unsupported Lalamove tracking status: ${responseData.status}`
+            );
+        }
+
+        const statusDescriptions: Record<string, string> = {
+            ASSIGNING_DRIVER: "Lalamove is assigning a driver.",
+            ON_GOING: "A driver has accepted the delivery.",
+            PICKED_UP: "The driver has picked up the shipment.",
+            COMPLETED: "The shipment has been delivered.",
+            CANCELED: "The Lalamove order was cancelled.",
+            REJECTED: "The Lalamove order was rejected.",
+            EXPIRED: "The Lalamove order expired."
+        };
+
+        return {
+            currentStatus,
+            statusDescription:
+                statusDescriptions[responseData.status],
+            actualPickupOn: null,
+            actualDeliveryOn: null,
+            rawResponse
+        };
     }
+
 
     async cancelShipment(
         _request: ShippingCancellationRequest,
