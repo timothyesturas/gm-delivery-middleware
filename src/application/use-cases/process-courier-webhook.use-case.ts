@@ -124,6 +124,7 @@ export class ProcessCourierWebhookUseCase {
     };
   }
 
+
   private verifyLalamoveSignature(
     payload: Record<string, unknown>,
     requestPath: string,
@@ -153,6 +154,7 @@ export class ProcessCourierWebhookUseCase {
 
     const body = JSON.stringify(data);
 
+    // Lalamove webhook signing uses LF (\n), not CRLF (\r\n).
     const rawSignature = [
       String(timestamp),
       "POST",
@@ -160,28 +162,6 @@ export class ProcessCourierWebhookUseCase {
       "",
       body
     ].join("\r\n");
-
-    // const expectedSignature = createHmac(
-    //   "sha256",
-    //   credentials.apiSecret
-    // )
-    //   .update(rawSignature, "utf8")
-    //   .digest("hex");
-
-    // const expectedBuffer = Buffer.from(
-    //   expectedSignature,
-    //   "hex"
-    // );
-
-    // const suppliedBuffer = Buffer.from(
-    //   suppliedSignature,
-    //   "hex"
-    // );
-
-    // return (
-    //   expectedBuffer.length === suppliedBuffer.length &&
-    //   timingSafeEqual(expectedBuffer, suppliedBuffer)
-    // );
 
     const expectedSignature = createHmac(
       "sha256",
@@ -195,57 +175,12 @@ export class ProcessCourierWebhookUseCase {
       "hex"
     );
 
-    const signatureMatches =
-      suppliedBuffer.length === expectedSignature.length &&
-      timingSafeEqual(expectedSignature, suppliedBuffer);
-
-    console.log("[Lalamove Webhook Diagnostic]", {
-      apiKeyMatches: payload.apiKey === credentials.apiKey,
-      requestPath,
-      timestamp,
-      bodyLength: Buffer.byteLength(body, "utf8"),
-      suppliedSignatureLength: suppliedSignature.length,
-      signatureMatches
-    });
-
-
-    const pathCandidates = [
-      requestPath,
-      "/api/v1/webhooks/couriers/CCF202611270003",
-      "/webhooks/couriers/CCF202611270003"
-    ];
-
-    const pathResults = pathCandidates.map((path) => {
-      const candidateRawSignature = [
-        String(timestamp),
-        "POST",
-        path,
-        "",
-        body
-      ].join("\n");
-
-      const candidateSignature = createHmac(
-        "sha256",
-        credentials.apiSecret
-      )
-        .update(candidateRawSignature, "utf8")
-        .digest("hex");
-
-      return {
-        path,
-        matches:
-          candidateSignature.length === suppliedSignature.length &&
-          timingSafeEqual(
-            Buffer.from(candidateSignature, "hex"),
-            Buffer.from(suppliedSignature, "hex")
-          )
-      };
-    });
-
-    console.log("[Lalamove Path Diagnostic]", pathResults);
-
-    return signatureMatches;
+    return (
+      expectedSignature.length === suppliedBuffer.length &&
+      timingSafeEqual(expectedSignature, suppliedBuffer)
+    );
   }
+
 
   private validateDate(
     value: unknown,
@@ -395,8 +330,8 @@ export class ProcessCourierWebhookUseCase {
       );
     }
 
-    const stops = Array.isArray(data?.stops)
-      ? data.stops
+    const stops = Array.isArray(order.stops)
+      ? order.stops
       : [];
 
     const firstStop = this.asRecord(stops[0]);
@@ -496,18 +431,7 @@ export class ProcessCourierWebhookUseCase {
     }
 
     const rootPayload = this.parseJson(rawBody);
-    if (provider.code === "LALAMOVE") {
-      console.log("[LALAMOVE WEBHOOK INPUT]", {
-        requestPath,
-        rawBodyLength: rawBody.length,
-        payloadApiKeyMatches:
-          rootPayload.apiKey === "pk_test_37fe524ed4bec2ea7f6c331afbf00265",
-        timestamp: rootPayload.timestamp,
-        eventId: rootPayload.eventId,
-        eventType: rootPayload.eventType,
-        data: rootPayload.data
-      });
-    }
+
 
     let payload: CourierWebhookPayload;
 
@@ -536,6 +460,21 @@ export class ProcessCourierWebhookUseCase {
         throw new Error(
           "Invalid courier webhook signature."
         );
+      }
+
+      const data = this.asRecord(rootPayload.data);
+      const order = this.asRecord(data?.order);
+
+      // Lalamove also sends account-level events, such as
+      // WALLET_BALANCE_CHANGED. These are not shipment updates.
+      if (!order) {
+        return {
+          duplicate: false,
+          processed: true,
+          message:
+            "Lalamove non-order webhook event acknowledged and ignored.",
+          shipmentRefNo: null
+        };
       }
 
       payload = this.parseLalamovePayload(rootPayload);
